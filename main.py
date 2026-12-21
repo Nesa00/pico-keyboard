@@ -24,7 +24,7 @@ if read_failed_attempts() >= MAX_ATTEMPTS:
     print(msg)
     time.sleep(2)
     try:
-        from commands import type_text
+        from macros import type_text
         type_text(msg, press_enter=True)
     except Exception as e:
         print("HID error:", e)
@@ -50,9 +50,10 @@ from adafruit_httpserver import (
     GET,
     POST,
 )
-from commands import (
+from macros import (
     cmd_list,
     execute_command,
+    set_poll_callback,
     type_text,
     send_special_key,
     send_media_key,
@@ -102,7 +103,7 @@ active_sessions = {}
 pending_nonces = []
 running = False
 pending_action = None
-reboot_pending = False
+reboot_pending = None
 
 # ==========================================
 # NVM HISTORY
@@ -170,6 +171,32 @@ def url_decode(s):
 
 def hex_to_bytes(h):
     return bytes(int(h[i : i + 2], 16) for i in range(0, len(h), 2))
+
+
+def find_cmd(cid):
+    for cmds in cmd_list.values():
+        if cid in cmds:
+            return cmds[cid]
+    return None
+
+
+def extract_func(path, fn_name):
+    lines = []
+    capturing = False
+    try:
+        with open(path, "r") as f:
+            for line in f:
+                if not capturing:
+                    if line.startswith(f"def {fn_name}("):
+                        capturing = True
+                        lines.append(line)
+                else:
+                    if line.strip() and not line.startswith((" ", "\t")):
+                        break
+                    lines.append(line)
+    except OSError:
+        pass
+    return "".join(lines).rstrip()
 
 
 def parse_qs(qs):
@@ -241,6 +268,30 @@ def get_form(request: Request):
         return None
 
 
+def render_commands_html():
+    panels = []
+    for category, cmds in cmd_list.items():
+        items = []
+        for cid, info in cmds.items():
+            cid_e = escape_html(cid)
+            desc_e = escape_html(info.get("desc", cid))
+            items.append(
+                f'<div class="cmd-item">'
+                f'<div class="cmd-info"><strong>{cid_e}</strong><span>{desc_e}</span></div>'
+                f'<div class="cmd-btns">'
+                f'<button type="button" class="btn-out btn-info" data-id="{cid_e}">Info</button>'
+                f'<button type="button" class="btn-run" data-id="{cid_e}">Run</button>'
+                f'</div></div>'
+            )
+        panels.append(
+            f'<details class="panel" open>'
+            f'<summary class="panel-title">{escape_html(category)}</summary>'
+            f'{"".join(items)}'
+            f'</details>'
+        )
+    return "".join(panels)
+
+
 def lock_system():
     global locked
     locked = True
@@ -285,22 +336,6 @@ def redirect(request, location, headers=None):
     return Response(request, "", status=(303, "See Other"), headers=hdrs)
 
 
-def build_commands_html():
-    parts = []
-    for cid, info in cmd_list.items():
-        desc = escape_html(info.get("desc", cid))
-        cid_e = escape_html(cid)
-        parts.append(
-            f'<div class="cmd-item">'
-            f'<div class="cmd-info"><strong>{cid_e}</strong><span>{desc}</span></div>'
-            f'<div class="cmd-btns">'
-            f'<button type="button" class="btn-out btn-info" data-id="{cid_e}">Info</button>'
-            f'<button type="button" class="btn-run" data-id="{cid_e}" data-desc="{desc}">Run</button>'
-            f'</div></div>'
-        )
-    return "".join(parts)
-
-
 def make_control_streamer(skey):
     def stream_control_page():
         gc.collect()
@@ -317,7 +352,7 @@ def make_control_streamer(skey):
                     if "{{SKEY}}" in line:
                         line = line.replace("{{SKEY}}", skey)
                     if "{{COMMANDS}}" in line:
-                        line = line.replace("{{COMMANDS}}", build_commands_html())
+                        line = line.replace("{{COMMANDS}}", render_commands_html())
                     if "{{HISTORY}}" in line:
                         line = line.replace("{{HISTORY}}", escape_html(read_history()))
                     if "{{URL}}" in line:
@@ -470,30 +505,26 @@ def post_clear_history(request: Request):
 @server.route("/info", GET)
 def cmd_info(request: Request):
     if locked or not get_session(request): return deny(request)
-    info = cmd_list.get(request.query_params.get("id", ""))
-    if not info:
-        return reply(request, "Unknown command", 404, "Not Found", "text/plain")
+    gc.collect()
+    try:
+        cid = url_decode(request.query_params.get("id", ""))
+        info = find_cmd(cid)
+        if not info:
+            return reply(request, f"Unknown command: {cid}", 404, "Not Found", "text/plain")
 
-    fn_name = getattr(info.get("cmd"), "__name__", "")
-    lines = []
-    if fn_name:
-        capturing = False
-        try:
-            with open("/commands.py", "r") as f:
-                for line in f:
-                    if not capturing:
-                        if line.startswith(f"def {fn_name}("):
-                            capturing = True
-                            lines.append(line)
-                    else:
-                        if line.strip() and not line.startswith((" ", "\t")):
-                            break
-                        lines.append(line)
-        except OSError:
-            pass
+        fn_name = getattr(info.get("cmd"), "__name__", "")
+        body = extract_func("/macros.py", fn_name) if fn_name else ""
 
-    body = "".join(lines).rstrip() if lines else str(info.get("desc", ""))
-    return reply(request, body, 200, "OK", "text/plain")
+        if body and "run_in_cmd(" in body and fn_name != "run_in_cmd":
+            helper = extract_func("/macros.py", "run_in_cmd")
+            if helper:
+                body = body + "\n\n# --- Helper ---\n" + helper
+
+        if not body:
+            body = str(info.get("desc", ""))
+        return reply(request, body, 200, "OK", "text/plain")
+    except Exception as e:
+        return reply(request, f"Info error: {repr(e)}", 500, "Internal Server Error", "text/plain")
 
 
 @server.route("/run", POST)
@@ -504,7 +535,7 @@ def run_cmd(request: Request):
     form = get_form(request)
     if form is None: return reply(request, "Invalid payload", 400, "Bad Request", "text/plain")
     cid = form.get("id", "")
-    if cid not in cmd_list: return reply(request, "Unknown command", 400, "Bad Request", "text/plain")
+    if not find_cmd(cid): return reply(request, "Unknown command", 400, "Bad Request", "text/plain")
     pending_action = ("cmd", cid)
     return reply(request, f"Running {cid}...", 200, "OK", "text/plain")
 
@@ -574,14 +605,26 @@ def live_input(request: Request):
 def reboot_device(request: Request):
     global reboot_pending
     if locked or not get_session(request): return deny(request)
-    if get_form(request) is None: return reply(request, "Invalid payload", 400, "Bad Request", "text/plain")
-    reboot_pending = True
-    return reply(request, "Rebooting...", 200, "OK", "text/plain")
+    form = get_form(request)
+    if form is None: return reply(request, "Invalid payload", 400, "Bad Request", "text/plain")
+    mode = form.get("mode", "normal")
+    reboot_pending = "safe" if mode == "safe" else "normal"
+    msg = "Rebooting into Safe Mode..." if reboot_pending == "safe" else "Rebooting..."
+    return reply(request, msg, 200, "OK", "text/plain")
 
 
 # ==========================================
 # MAIN LOOP
 # ==========================================
+def macro_poll():
+    try:
+        server.poll()
+    except Exception:
+        pass
+    return reboot_pending is not None
+
+set_poll_callback(macro_poll)
+
 server.start(ap_ip, port=80)
 gc.collect()
 print("Free RAM at startup:", gc.mem_free(), "bytes")
@@ -597,7 +640,10 @@ while True:
         gc.collect()
 
     if reboot_pending:
-        time.sleep(0.5)
+        release_all_keys()
+        time.sleep(0.2)
+        if reboot_pending == "safe":
+            microcontroller.on_next_reset(microcontroller.RunMode.SAFE_MODE)
         microcontroller.reset()
 
     if pending_action is not None:

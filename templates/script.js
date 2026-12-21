@@ -7,6 +7,16 @@ function showToast(msg) {
     toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2000);
 }
 
+const statusPill = document.getElementById("status-pill");
+const hidButtons = document.querySelectorAll(".btn-run, #tab-tv button, #tab-keys button");
+
+function setStatus(state) {
+    const isBusy = state === "busy";
+    statusPill.textContent = state;
+    statusPill.classList.toggle("busy", isBusy);
+    hidButtons.forEach(btn => { btn.disabled = isBusy; });
+}
+
 // Derive per-session AES-128 key from SKEY + pinHash in sessionStorage
 const SKEY = document.getElementById("app-root").dataset.sk || "";
 const PIN_HASH = sessionStorage.getItem("pcd_k") || "";
@@ -69,7 +79,13 @@ liveSearch.addEventListener("keydown", e => {
 // Commands & Info Modal
 document.querySelectorAll(".btn-run").forEach(btn => {
     btn.addEventListener("click", () => {
-        postForm("/run", { id: btn.dataset.id }).then(showToast);
+        setStatus("busy");
+        postForm("/run", { id: btn.dataset.id })
+            .then(showToast)
+            .catch(() => {
+                setStatus("idle");
+                showToast("Request failed");
+            });
     });
 });
 
@@ -86,7 +102,7 @@ document.querySelectorAll(".btn-info").forEach(btn => {
         fetch("/info?id=" + encodeURIComponent(cid))
             .then(r => r.text())
             .then(code => { infoCode.textContent = code; })
-            .catch(() => { infoCode.textContent = "Failed to load."; });
+            .catch(err => { infoCode.textContent = "Failed to load: " + err.message; });
     });
 });
 
@@ -100,10 +116,16 @@ document.getElementById("btn-type-send").addEventListener("click", () => {
     const box = document.getElementById("type-box");
     const enter = document.getElementById("type-enter").checked ? "1" : "0";
     if (!box.value) return;
-    postForm("/type", { text: box.value, enter }).then(msg => {
-        showToast(msg);
-        box.value = "";
-    });
+    setStatus("busy");
+    postForm("/type", { text: box.value, enter })
+        .then(msg => {
+            showToast(msg);
+            box.value = "";
+        })
+        .catch(() => {
+            setStatus("idle");
+            showToast("Request failed");
+        });
 });
 
 function sendTypeKey(k) {
@@ -145,6 +167,19 @@ document.getElementById("btn-reboot").addEventListener("click", () => {
         postForm("/reboot", {}).then(showToast);
     }
 });
+
+document.getElementById("btn-safemode").addEventListener("click", () => {
+    if (confirm("Reboot Pico W into Safe Mode? (Web server will stay off until you reset again)")) {
+        postForm("/reboot", { mode: "safe" }).then(showToast);
+    }
+});
+
+document.getElementById("btn-kill").addEventListener("click", () => {
+    setStatus("busy");
+    showToast("Killing & rebooting...");
+    postForm("/reboot", {}).catch(() => {});
+});
+
 
 // Share Modal (QRious: Wi-Fi, Hostname, IP)
 const shareModal = document.getElementById("share-modal");
@@ -219,16 +254,6 @@ shareModal.addEventListener("click", e => {
     if (e.target === shareModal) shareModal.classList.remove("open");
 });
 
-// Status Poll
-const statusPill = document.getElementById("status-pill");
-setInterval(() => {
-    fetch("/status").then(r => r.ok ? r.text() : "").then(s => {
-        if (!s) return;
-        statusPill.textContent = s;
-        statusPill.classList.toggle("busy", s === "busy");
-    }).catch(() => {});
-}, 2500);
-
 // Theme (Light/Dark + Accent Color)
 const rootEl = document.documentElement;
 const btnDark = document.getElementById("theme-dark");
@@ -261,3 +286,11 @@ applyAccent(
     localStorage.getItem("pcd_accent") || "#3b82f6",
     localStorage.getItem("pcd_accent_hover") || "#2563eb"
 );
+
+// Status Poll
+setInterval(() => {
+    fetch("/status").then(r => r.ok ? r.text() : "").then(s => {
+        const clean = s.trim().toLowerCase();
+        if (clean) setStatus(clean);
+    }).catch(() => {});
+}, 2500);

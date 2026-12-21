@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>{{NAME}} — Control</title>
+<link rel="stylesheet" href="/style.css">
+<script>const d=document.documentElement,t=localStorage.getItem("pcd_theme"),a=localStorage.getItem("pcd_accent"),h=localStorage.getItem("pcd_accent_hover");if(t)d.dataset.theme=t;if(a)d.style.setProperty("--accent",a);if(h)d.style.setProperty("--accent-hover",h);</script>
+</head>
+<body>
+<div class="app" id="app-root" data-sk="{{SKEY}}">
+    <div class="topbar">
+        <div class="brand">
+            <span class="brand-badge">{{NAME}}</span>
+            <span class="brand-title">Remote</span>
+        </div>
+        <div class="top-actions">
+            <span id="status-pill" class="status-pill">idle</span>
+            <button type="button" class="btn-danger btn-sm" id="btn-kill" title="Emergency Reboot">Kill</button>
+            <button type="button" class="btn-out btn-sm" id="btn-share">Share</button>
+        </div>
+    </div>
+
+    <div class="tabs">
+        <button type="button" class="tab-btn active" data-tab="tv">TV</button>
+        <button type="button" class="tab-btn" data-tab="cmds">Commands</button>
+        <button type="button" class="tab-btn" data-tab="kbd">Keyboard</button>
+        <button type="button" class="tab-btn" data-tab="settings">Settings</button>
+    </div>
+
+    <!-- TV REMOTE TAB -->
+    <div id="tab-tv" class="tab-panel active">
+        <div class="panel">
+            <input id="live-search" type="text" placeholder="Type text..." autocomplete="off">
+        </div>
+
+        <div class="panel">
+            <div class="grid-2">
+                <button type="button" class="btn-out btn-icon btn-mute" aria-label="Mute" onclick="sendLive('media','MUTE')">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <line x1="23" y1="9" x2="17" y2="15"></line>
+                        <line x1="17" y1="9" x2="23" y2="15"></line>
+                    </svg>
+                </button>
+                <div class="vol-stack">
+                    <button type="button" onclick="sendLive('media','VOL_UP')">Vol +</button>
+                    <button type="button" onclick="sendLive('media','VOL_DOWN')">Vol −</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="dpad">
+                <div class="dpad-empty"></div>
+                <button type="button" onclick="sendLive('special','UP')">▲</button>
+                <div class="dpad-empty"></div>
+                <button type="button" onclick="sendLive('special','LEFT')">◀</button>
+                <button type="button" class="dpad-ok" onclick="sendLive('special','ENTER')">OK</button>
+                <button type="button" onclick="sendLive('special','RIGHT')">▶</button>
+                <div class="dpad-empty"></div>
+                <button type="button" onclick="sendLive('special','DOWN')">▼</button>
+                <div class="dpad-empty"></div>
+            </div>
+            <div class="grid-2">
+                <button type="button" class="btn-out btn-icon" aria-label="Home" onclick="sendLive('media','HOME')">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                        <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                    </svg>
+                </button>
+                <button type="button" class="btn-out btn-icon" aria-label="Back" onclick="sendLive('special','ESC')">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="9 14 4 9 9 4"></polyline>
+                        <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="grid-2">
+                <button type="button" class="btn-out btn-icon" aria-label="Stop" onclick="sendLive('media','STOP')">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                        <rect x="5" y="5" width="14" height="14" rx="2"></rect>
+                    </svg>
+                </button>
+                <button type="button" class="btn-primary btn-icon" aria-label="Play / Pause" onclick="sendLive('media','PLAY_PAUSE')">
+                    <svg width="26" height="20" viewBox="0 0 30 24" fill="currentColor">
+                        <polygon points="3 5 14 12 3 19 3 5"></polygon>
+                        <rect x="17" y="5" width="3" height="14" rx="0.5"></rect>
+                        <rect x="23" y="5" width="3" height="14" rx="0.5"></rect>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- COMMANDS TAB -->
+    <div id="tab-cmds" class="tab-panel">
+        {{COMMANDS}}
+    </div>
+
+    <!-- KEYBOARD TAB -->
+    <div id="tab-kbd" class="tab-panel">
+        <div class="panel">
+            <div class="panel-title">Type Text</div>
+            <textarea id="type-box" rows="3" placeholder="Enter text to type on PC..."></textarea>
+            <label class="check-row">
+                <input type="checkbox" id="type-enter"> Press Enter after typing
+            </label>
+            <button type="button" class="btn-primary btn-full" id="btn-type-send">Send Text</button>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">Quick Keys</div>
+            <div class="grid-3" style="margin-bottom:8px;">
+                <button type="button" onclick="sendTypeKey('WIN_R')">Win + R</button>
+                <button type="button" onclick="sendTypeKey('TAB')">Tab</button>
+                <button type="button" onclick="sendTypeKey('ESC')">Esc</button>
+            </div>
+            <div class="grid-3">
+                <button type="button" onclick="sendTypeKey('BACKSPACE')">Bksp</button>
+                <button type="button" onclick="sendTypeKey('ENTER')">Enter</button>
+                <button type="button" id="btn-shift">Hold Shift</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SETTINGS TAB -->
+    <div id="tab-settings" class="tab-panel">
+
+        <div class="panel">
+            <div class="panel-title">Appearance</div>
+            <div class="grid-2">
+                <button type="button" class="btn-out btn-sm" id="theme-dark">Dark</button>
+                <button type="button" class="btn-out btn-sm" id="theme-light">Light</button>
+            </div>
+            <div class="swatches">
+                <button type="button" class="swatch" data-color="#3b82f6" data-hover="#2563eb" style="background:#3b82f6" aria-label="Blue"></button>
+                <button type="button" class="swatch" data-color="#10b981" data-hover="#059669" style="background:#10b981" aria-label="Green"></button>
+                <button type="button" class="swatch" data-color="#8b5cf6" data-hover="#7c3aed" style="background:#8b5cf6" aria-label="Purple"></button>
+                <button type="button" class="swatch" data-color="#ef4444" data-hover="#dc2626" style="background:#ef4444" aria-label="Red"></button>
+                <button type="button" class="swatch" data-color="#f59e0b" data-hover="#d97706" style="background:#f59e0b" aria-label="Amber"></button>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">Device Info</div>
+            <div class="info-row"><span>Hostname</span><strong>{{URL}}</strong></div>
+            <div class="info-row"><span>AP IP</span><strong>{{IP}}</strong></div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">History</div>
+            <pre id="history-box" class="history-box">{{HISTORY}}</pre>
+            <div class="row">
+                <button type="button" class="btn-out" id="btn-hist-refresh">Refresh</button>
+                <button type="button" class="btn-danger" id="btn-hist-clear">Clear</button>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">Power</div>
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="btn-danger" id="btn-reboot" style="flex:1;">Reboot Pico</button>
+                <button type="button" class="btn-out" id="btn-safemode" style="flex:1;">Safe Mode</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Share Modal -->
+<div id="share-modal" class="modal-bg" data-url="{{URL}}" data-ip="http://{{IP}}" data-wifi="{{WIFI_QR}}" data-ssid="{{SSID}}">
+    <div class="modal">
+        <h3>Connect to {{NAME}}</h3>
+        <div class="grid-3" style="margin-bottom: 12px;">
+            <button type="button" class="btn-primary btn-sm" id="qr-tab-wifi">Wi-Fi</button>
+            <button type="button" class="btn-out btn-sm" id="qr-tab-host">Hostname</button>
+            <button type="button" class="btn-out btn-sm" id="qr-tab-ip">IP</button>
+        </div>
+        <div id="qr-box"></div>
+        <p id="qr-label" class="copy-box" title="Tap to copy"></p>
+        <div class="grid-2">
+            <button type="button" class="btn-primary" id="btn-share-copy">Copy</button>
+            <button type="button" class="btn-out" id="btn-share-close">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- Info Modal -->
+<div id="info-modal" class="modal-bg">
+    <div class="modal modal-wide">
+        <h3 id="info-title">Command Info</h3>
+        <pre id="info-code" class="code-box"></pre>
+        <button type="button" class="btn-primary btn-full" id="btn-info-close">Close</button>
+    </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="/crypto.js"></script>
+<script src="/qr.js"></script>
+<script src="/script.js"></script>
+</body>
+</html>

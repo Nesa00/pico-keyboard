@@ -1,4 +1,5 @@
 import time
+import random
 import usb_hid
 
 from adafruit_hid.keyboard import Keyboard
@@ -10,6 +11,27 @@ from adafruit_hid.consumer_control_code import ConsumerControlCode
 keyboard = Keyboard(usb_hid.devices)
 layout = KeyboardLayoutUS(keyboard)
 cc = ConsumerControl(usb_hid.devices)
+
+CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+_poll_cb = None
+
+
+class StopMacro(Exception):
+    pass
+
+
+def set_poll_callback(cb):
+    global _poll_cb
+    _poll_cb = cb
+
+
+def macro_sleep(seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if _poll_cb and _poll_cb():
+            raise StopMacro()
+        time.sleep(0.02)
+
 
 SPECIAL_KEYS = {
     "ENTER": (Keycode.ENTER,),
@@ -40,17 +62,17 @@ MEDIA_KEYS = {
 
 def run_in_cmd(command_str="", admin=False):
     keyboard.send(Keycode.GUI, Keycode.R)
-    time.sleep(1)
+    macro_sleep(1)
     layout.write("cmd")
     if admin:
         keyboard.send(Keycode.CONTROL, Keycode.SHIFT, Keycode.ENTER)
-        time.sleep(1.5)
+        macro_sleep(1.5)
         keyboard.send(Keycode.LEFT_ARROW)
-        time.sleep(0.2)
+        macro_sleep(0.2)
         keyboard.send(Keycode.ENTER)
     else:
         keyboard.send(Keycode.ENTER)
-    time.sleep(1)
+    macro_sleep(1)
     if command_str:
         layout.write(command_str)
         keyboard.send(Keycode.ENTER)
@@ -81,7 +103,7 @@ def cmd_flush_dns():
 
 def cmd_disk_cleanup():
     keyboard.send(Keycode.GUI, Keycode.R)
-    time.sleep(1)
+    macro_sleep(1)
     layout.write("cleanmgr")
     keyboard.send(Keycode.ENTER)
 
@@ -98,53 +120,79 @@ def cmd_admin():
     run_in_cmd("", admin=True)
 
 
+def write_forever():
+    while True:
+        layout.write(random.choice(CHARS))
+        macro_sleep(0.05)
+
+
 cmd_list = {
-    "CMD001": {
-        "desc": "Display full network configuration",
-        "cmd": cmd_ipconfig,
+    "Windows": {
+        "ipconfig": {
+            "desc": "Display full network configuration",
+            "cmd": cmd_ipconfig,
+        },
+        "Update system": {
+            "desc": "Check Windows Updates",
+            "cmd": cmd_windows_update,
+        },
+        "Update Apps": {
+            "desc": "Upgrade all installed apps (winget)",
+            "cmd": cmd_upgrade_apps,
+        },
+        "Clean TMP": {
+            "desc": "Clean user temporary files",
+            "cmd": cmd_clean_temp,
+        },
+        "Flush DNS": {
+            "desc": "Flush DNS resolver cache",
+            "cmd": cmd_flush_dns,
+        },
+        "Task Manager": {
+            "desc": "Open Task Manager",
+            "cmd": cmd_task_manager,
+        },
+        "Lock PC": {
+            "desc": "Lock Windows PC",
+            "cmd": cmd_lock_pc,
+        },
+        "Admin CMD": {
+            "desc": "Open Command Prompt as Admin",
+            "cmd": cmd_admin,
+        },
     },
-    "CMD002": {
-        "desc": "Check Windows Updates",
-        "cmd": cmd_windows_update,
+    "Linux": {
+        "Lock PC": {
+            "desc": "Lock PC",
+            "cmd": cmd_lock_pc,
+        },
     },
-    "CMD003": {
-        "desc": "Upgrade all installed apps (winget)",
-        "cmd": cmd_upgrade_apps,
-    },
-    "CMD004": {
-        "desc": "Clean user temporary files",
-        "cmd": cmd_clean_temp,
-    },
-    "CMD005": {
-        "desc": "Flush DNS resolver cache",
-        "cmd": cmd_flush_dns,
-    },
-    "CMD006": {
-        "desc": "Open Windows Disk Cleanup",
-        "cmd": cmd_disk_cleanup,
-    },
-    "CMD007": {
-        "desc": "Open Task Manager",
-        "cmd": cmd_task_manager,
-    },
-    "CMD008": {
-        "desc": "Lock Windows PC",
-        "cmd": cmd_lock_pc,
-    },
-    "CMD009": {
-        "desc": "Open Command Prompt as Admin",
-        "cmd": cmd_admin,
+    "Test": {
+        "Write Forever": {
+            "desc": "Type random letters & numbers (100ms loop)",
+            "cmd": write_forever,
+        },
     },
 }
 
 
+def find_cmd(command_id):
+    for group in cmd_list.values():
+        if command_id in group:
+            return group[command_id]
+    return None
+
+
 def execute_command(command_id):
-    command = cmd_list.get(command_id)
+    command = find_cmd(command_id)
     if command is None:
         return False
     try:
         command["cmd"]()
         return True
+    except StopMacro:
+        release_all_keys()
+        return False
     except Exception as error:
         print("Command failed:", error)
         return False

@@ -195,6 +195,34 @@ body {
     font-weight: 600;
 }
 
+details.panel summary.panel-title {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0;
+    user-select: none;
+}
+
+details.panel summary.panel-title::-webkit-details-marker {
+    display: none;
+}
+
+details.panel summary.panel-title::after {
+    content: "▾";
+    font-size: 1rem;
+    transition: transform 0.15s;
+}
+
+details.panel:not([open]) summary.panel-title::after {
+    transform: rotate(-90deg);
+}
+
+details.panel[open] summary.panel-title {
+    margin-bottom: 10px;
+}
+
 /* Inputs & Buttons */
 input, textarea {
     width: 100%;

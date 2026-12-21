@@ -16,6 +16,7 @@
         </div>
         <div class="top-actions">
             <span id="status-pill" class="status-pill">idle</span>
+            <button type="button" class="btn-danger btn-sm" id="btn-kill" title="Emergency Reboot">Kill</button>
             <button type="button" class="btn-out btn-sm" id="btn-share">Share</button>
         </div>
     </div>
@@ -97,10 +98,7 @@
 
     <!-- COMMANDS TAB -->
     <div id="tab-cmds" class="tab-panel">
-        <div class="panel">
-            <div class="panel-title">Windows Macros</div>
-            {{COMMANDS}}
-        </div>
+        {{COMMANDS}}
     </div>
 
     <!-- KEYBOARD TAB -->
@@ -164,7 +162,10 @@
 
         <div class="panel">
             <div class="panel-title">Power</div>
-            <button type="button" class="btn-danger btn-full" id="btn-reboot" style="margin-top:0;">Reboot Pico</button>
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="btn-danger" id="btn-reboot" style="flex:1;">Reboot Pico</button>
+                <button type="button" class="btn-out" id="btn-safemode" style="flex:1;">Safe Mode</button>
+            </div>
         </div>
     </div>
 </div>
