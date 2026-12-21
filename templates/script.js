@@ -123,6 +123,7 @@ shiftBtn.addEventListener("mousedown", shiftDown);
 shiftBtn.addEventListener("mouseup", shiftUp);
 shiftBtn.addEventListener("touchstart", e => { e.preventDefault(); shiftDown(); });
 shiftBtn.addEventListener("touchend", e => { e.preventDefault(); shiftUp(); });
+shiftBtn.addEventListener("touchcancel", shiftUp);
 
 // History & Reboot
 document.getElementById("btn-hist-refresh").addEventListener("click", () => {
@@ -179,13 +180,40 @@ function renderQR(mode) {
     }
 }
 
+function copyQrLabel() {
+    const text = qrLabel.textContent.trim();
+    if (!text) return;
+
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => showToast("Copied!"));
+        return;
+    }
+
+    // Fallback for plain HTTP (Pico W AP)
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+        document.execCommand("copy");
+        showToast("Copied!");
+    } catch {
+        showToast("Copy failed");
+    }
+    document.body.removeChild(ta);
+}
+
 document.getElementById("btn-share").addEventListener("click", () => {
     shareModal.classList.add("open");
     renderQR("wifi");
 });
-qrTabs.wifi.btn.addEventListener("click", () => renderQR("wifi"));
-qrTabs.host.btn.addEventListener("click", () => renderQR("host"));
-qrTabs.ip.btn.addEventListener("click", () => renderQR("ip"));
+Object.keys(qrTabs).forEach(k => {
+    qrTabs[k].btn.addEventListener("click", () => renderQR(k));
+});
+qrLabel.addEventListener("click", copyQrLabel);
+document.getElementById("btn-share-copy").addEventListener("click", copyQrLabel);
 document.getElementById("btn-share-close").addEventListener("click", () => shareModal.classList.remove("open"));
 shareModal.addEventListener("click", e => {
     if (e.target === shareModal) shareModal.classList.remove("open");
@@ -200,3 +228,36 @@ setInterval(() => {
         statusPill.classList.toggle("busy", s === "busy");
     }).catch(() => {});
 }, 2500);
+
+// Theme (Light/Dark + Accent Color)
+const rootEl = document.documentElement;
+const btnDark = document.getElementById("theme-dark");
+const btnLight = document.getElementById("theme-light");
+const swatches = document.querySelectorAll(".swatch");
+
+function applyTheme(mode) {
+    rootEl.dataset.theme = mode;
+    localStorage.setItem("pcd_theme", mode);
+    btnDark.className = (mode === "dark") ? "btn-primary btn-sm" : "btn-out btn-sm";
+    btnLight.className = (mode === "light") ? "btn-primary btn-sm" : "btn-out btn-sm";
+}
+
+function applyAccent(color, hover) {
+    rootEl.style.setProperty("--accent", color);
+    rootEl.style.setProperty("--accent-hover", hover);
+    localStorage.setItem("pcd_accent", color);
+    localStorage.setItem("pcd_accent_hover", hover);
+    swatches.forEach(s => s.classList.toggle("active", s.dataset.color === color));
+}
+
+btnDark.addEventListener("click", () => applyTheme("dark"));
+btnLight.addEventListener("click", () => applyTheme("light"));
+swatches.forEach(s => {
+    s.addEventListener("click", () => applyAccent(s.dataset.color, s.dataset.hover));
+});
+
+applyTheme(localStorage.getItem("pcd_theme") || "dark");
+applyAccent(
+    localStorage.getItem("pcd_accent") || "#3b82f6",
+    localStorage.getItem("pcd_accent_hover") || "#2563eb"
+);

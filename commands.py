@@ -28,6 +28,8 @@ MEDIA_KEYS = {
     "VOL_UP": ConsumerControlCode.VOLUME_INCREMENT,
     "VOL_DOWN": ConsumerControlCode.VOLUME_DECREMENT,
     "MUTE": ConsumerControlCode.MUTE,
+    "HOME": 0x0223,
+    "STOP": 0x00B7,
     "PREV": ConsumerControlCode.SCAN_PREVIOUS_TRACK,
     "PLAY_PAUSE": ConsumerControlCode.PLAY_PAUSE,
     "NEXT": ConsumerControlCode.SCAN_NEXT_TRACK,

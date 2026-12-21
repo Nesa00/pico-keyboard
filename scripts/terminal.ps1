@@ -1,5 +1,7 @@
 param(
-    [string]$PortName
+    [string]$PortName,
+    [ValidateSet("console", "safe", "reboot")]
+    [string]$Action = "console"
 )
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -46,13 +48,41 @@ $port.RtsEnable = $true
 
 try {
     $port.Open()
-    Write-Host "Connected to $PortName (Ctrl+C = REPL interrupt, Ctrl+D = soft reboot, Ctrl+Q = exit)" -ForegroundColor Green
 }
 catch {
     Write-Host "Failed to open $($PortName): $($_.Exception.Message)" -ForegroundColor Red
     exit 1
 }
 
+# Automated Safe Mode or Reboot
+if ($Action -ne "console") {
+    try {
+        # Interrupt main.py and enter REPL
+        $port.Write("$([char]3)$([char]3)")
+        Start-Sleep -Milliseconds 300
+        $port.Write("`r")
+        Start-Sleep -Milliseconds 200
+
+        if ($Action -eq "safe") {
+            Write-Host "Rebooting $PortName into Safe Mode..." -ForegroundColor Yellow
+            $port.Write("import microcontroller; microcontroller.on_next_reset(microcontroller.RunMode.SAFE_MODE); microcontroller.reset()`r")
+        }
+        elseif ($Action -eq "reboot") {
+            Write-Host "Rebooting $PortName..." -ForegroundColor Yellow
+            $port.Write("import microcontroller; microcontroller.reset()`r")
+        }
+
+        Start-Sleep -Milliseconds 300
+        Write-Host "Done." -ForegroundColor Green
+    }
+    finally {
+        if ($port.IsOpen) { $port.Close() }
+        $port.Dispose()
+    }
+    exit 0
+}
+
+Write-Host "Connected to $PortName (Ctrl+C = REPL interrupt, Ctrl+D = soft reboot, Ctrl+Q = exit)" -ForegroundColor Green
 [Console]::TreatControlCAsInput = $true
 
 try {
@@ -70,7 +100,6 @@ try {
         if ([Console]::KeyAvailable) {
             $key = [Console]::ReadKey($true)
 
-            # Ctrl+Q exits the serial terminal cleanly
             if (($key.Modifiers -band [ConsoleModifiers]::Control) -and $key.Key -eq "Q") {
                 Write-Host "`nDisconnected." -ForegroundColor Yellow
                 break
@@ -98,10 +127,6 @@ try {
 }
 finally {
     [Console]::TreatControlCAsInput = $false
-
-    if ($port.IsOpen) {
-        $port.Close()
-    }
-
+    if ($port.IsOpen) { $port.Close() }
     $port.Dispose()
 }

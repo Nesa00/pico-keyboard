@@ -7,9 +7,25 @@
     --muted: #8f9bb3;
     --accent: #3b82f6;
     --accent-hover: #2563eb;
-    --danger: #ef4444;
     --success: #22c55e;
     --radius: 12px;
+}
+
+[data-theme="light"] {
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --surface-2: #e2e8f0;
+    --border: #cbd5e1;
+    --text: #0f172a;
+    --muted: #64748b;
+}
+
+[data-theme="light"] .alert{
+    color: #dc2626;
+}
+
+[data-theme="light"] .code-box {
+    color: #1d4ed8;
 }
 
 * {
@@ -53,9 +69,22 @@ body {
 }
 
 .alert {
-    background: rgba(239, 68, 68, 0.15);
+    background: rgba(239, 68, 68, 0.16);
     border: 1px solid rgba(239, 68, 68, 0.4);
     color: #fca5a5;
+}
+
+.btn-danger {
+    background: #ef4444;
+    border-color: #ef4444;
+    color: #fff;
+}
+
+.btn-danger:hover {
+    background: #dc2626;
+}
+
+.alert {
     padding: 10px 12px;
     border-radius: 8px;
     font-size: 0.88rem;
@@ -71,11 +100,14 @@ body {
     padding: 4px 2px;
 }
 
-.brand {
+.brand, .top-actions {
     display: flex;
     align-items: center;
-    justify-content: center;
     gap: 8px;
+}
+
+.brand {
+    justify-content: center;
 }
 
 .brand-badge {
@@ -91,12 +123,6 @@ body {
 .brand-title {
     font-weight: 600;
     font-size: 1rem;
-}
-
-.top-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
 }
 
 .status-pill {
@@ -227,12 +253,6 @@ button:active {
     color: var(--text);
 }
 
-.btn-danger {
-    background: rgba(239, 68, 68, 0.16);
-    border: 1px solid rgba(239, 68, 68, 0.4);
-    color: #fca5a5;
-}
-
 .btn-sm {
     padding: 6px 10px;
     font-size: 0.78rem;
@@ -252,6 +272,7 @@ button:active {
     border-color: var(--accent);
 }
 
+/* Layout Helpers */
 .row {
     display: flex;
     gap: 8px;
@@ -262,52 +283,34 @@ button:active {
     flex: 1;
 }
 
-.grid-2 {
+.grid-2, .grid-3 {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
     gap: 8px;
+}
+
+.grid-2 {
+    grid-template-columns: repeat(2, 1fr);
 }
 
 .grid-3 {
-    display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
 }
 
-/* Channel / Mute / Volume Rocker */
-.rocker-grid {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    gap: 12px;
-    align-items: center;
-}
-
-.rocker-col {
+/* TV Remote Controls */
+.vol-stack {
     display: flex;
     flex-direction: column;
     gap: 8px;
 }
 
-.rocker-col button {
-    height: 46px;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-}
-
-.rocker-mid {
-    display: flex;
-    justify-content: center;
-}
-
 .btn-mute {
-    width: 76px;
-    height: 76px;
+    width: 56px;
+    height: 56px;
     border-radius: 50%;
     padding: 0;
-    font-size: 0.85rem;
+    place-self: center;
 }
 
-/* TV Remote D-Pad */
 .dpad {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -320,7 +323,6 @@ button:active {
     height: 58px;
     font-size: 1.2rem;
     border-radius: 14px;
-    background: var(--surface-2);
     border: 1px solid var(--border);
 }
 
@@ -346,13 +348,13 @@ button:active {
     border-bottom: 1px solid var(--border);
 }
 
+.cmd-item:first-child {
+    padding-top: 0;
+}
+
 .cmd-item:last-child {
     border-bottom: none;
     padding-bottom: 0;
-}
-
-.cmd-item:first-child {
-    padding-top: 0;
 }
 
 .cmd-info {
@@ -414,18 +416,32 @@ button:active {
     color: var(--muted);
 }
 
-.history-box {
+.history-box, .code-box {
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 10px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.history-box {
+    padding: 10px;
     font-size: 0.8rem;
     color: var(--muted);
     max-height: 180px;
     overflow-y: auto;
     white-space: pre-wrap;
     margin-bottom: 10px;
+}
+
+.code-box {
+    padding: 12px;
+    font-size: 0.78rem;
+    color: #93c5fd;
+    text-align: left;
+    overflow-x: auto;
+    max-height: 260px;
+    white-space: pre;
+    margin-bottom: 12px;
 }
 
 /* Toast & Modal */
@@ -511,17 +527,23 @@ button:active {
     display: block;
 }
 
-.code-box {
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 12px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.78rem;
-    color: #93c5fd;
-    text-align: left;
-    overflow-x: auto;
-    max-height: 260px;
-    white-space: pre;
-    margin-bottom: 12px;
+/* Theme Swatches */
+.swatches {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.swatch {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    padding: 0;
+    border: 2px solid transparent;
+}
+
+.swatch.active {
+    border-color: var(--text);
+    transform: scale(1.1);
 }
