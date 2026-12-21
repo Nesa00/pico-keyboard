@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>{{NAME}} — Control</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="app" id="app-root" data-sk="{{SKEY}}">
+    <div class="topbar">
+        <div class="brand">
+            <span class="brand-badge">{{NAME}}</span>
+            <span class="brand-title">Remote</span>
+        </div>
+        <div class="top-actions">
+            <span id="status-pill" class="status-pill">idle</span>
+            <button type="button" class="btn-out btn-sm" id="btn-share">Share</button>
+        </div>
+    </div>
+
+    <div class="tabs">
+        <button type="button" class="tab-btn active" data-tab="tv">TV</button>
+        <button type="button" class="tab-btn" data-tab="cmds">Commands</button>
+        <button type="button" class="tab-btn" data-tab="kbd">Keyboard</button>
+        <button type="button" class="tab-btn" data-tab="settings">Settings</button>
+    </div>
+
+    <!-- TV REMOTE TAB -->
+    <div id="tab-tv" class="tab-panel active">
+        <div class="panel">
+            <input id="live-search" type="text" placeholder="Type text..." autocomplete="off">
+        </div>
+
+        <div class="panel">
+            <div class="rocker-grid">
+                <div class="rocker-col">
+                    <button type="button" onclick="sendLive('special','CH_UP')">CH +</button>
+                    <button type="button" onclick="sendLive('special','CH_DOWN')">CH −</button>
+                </div>
+                <div class="rocker-mid">
+                    <button type="button" class="btn-out btn-mute" onclick="sendLive('media','MUTE')">Mute</button>
+                </div>
+                <div class="rocker-col">
+                    <button type="button" onclick="sendLive('media','VOL_UP')">Vol +</button>
+                    <button type="button" onclick="sendLive('media','VOL_DOWN')">Vol −</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="dpad">
+                <div class="dpad-empty"></div>
+                <button type="button" onclick="sendLive('special','UP')">▲</button>
+                <div class="dpad-empty"></div>
+                <button type="button" onclick="sendLive('special','LEFT')">◀</button>
+                <button type="button" class="dpad-ok" onclick="sendLive('special','ENTER')">OK</button>
+                <button type="button" onclick="sendLive('special','RIGHT')">▶</button>
+                <div class="dpad-empty"></div>
+                <button type="button" onclick="sendLive('special','DOWN')">▼</button>
+                <div class="dpad-empty"></div>
+            </div>
+            <div class="grid-2">
+                <button type="button" class="btn-out" onclick="sendLive('special','ESC')">Back</button>
+                <button type="button" class="btn-out" onclick="sendLive('special','BACKSPACE')">Delete</button>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="grid-3">
+                <button type="button" class="btn-icon" aria-label="Previous" onclick="sendLive('media','PREV')">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="11 17 6 12 11 7"></polyline>
+                        <polyline points="18 17 13 12 18 7"></polyline>
+                    </svg>
+                </button>
+                <button type="button" class="btn-primary btn-icon" aria-label="Play / Pause" onclick="sendLive('media','PLAY_PAUSE')">
+                    <svg width="26" height="20" viewBox="0 0 30 24" fill="currentColor">
+                        <polygon points="3 5 14 12 3 19 3 5"></polygon>
+                        <rect x="17" y="5" width="3" height="14" rx="0.5"></rect>
+                        <rect x="23" y="5" width="3" height="14" rx="0.5"></rect>
+                    </svg>
+                </button>
+                <button type="button" class="btn-icon" aria-label="Next" onclick="sendLive('media','NEXT')">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="13 17 18 12 13 7"></polyline>
+                        <polyline points="6 17 11 12 6 7"></polyline>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- COMMANDS TAB -->
+    <div id="tab-cmds" class="tab-panel">
+        <div class="panel">
+            <div class="panel-title">Windows Macros</div>
+            {{COMMANDS}}
+        </div>
+    </div>
+
+    <!-- KEYBOARD TAB -->
+    <div id="tab-kbd" class="tab-panel">
+        <div class="panel">
+            <div class="panel-title">Type Text</div>
+            <textarea id="type-box" rows="3" placeholder="Enter text to type on PC..."></textarea>
+            <label class="check-row">
+                <input type="checkbox" id="type-enter"> Press Enter after typing
+            </label>
+            <button type="button" class="btn-primary btn-full" id="btn-type-send">Send Text</button>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">Quick Keys</div>
+            <div class="grid-3" style="margin-bottom:8px;">
+                <button type="button" onclick="sendTypeKey('WIN_R')">Win + R</button>
+                <button type="button" onclick="sendTypeKey('TAB')">Tab</button>
+                <button type="button" onclick="sendTypeKey('ESC')">Esc</button>
+            </div>
+            <div class="grid-3">
+                <button type="button" onclick="sendTypeKey('BACKSPACE')">Bksp</button>
+                <button type="button" onclick="sendTypeKey('ENTER')">Enter</button>
+                <button type="button" id="btn-shift">Hold Shift</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SETTINGS TAB -->
+    <div id="tab-settings" class="tab-panel">
+        <div class="panel">
+            <div class="panel-title">Device Info</div>
+            <div class="info-row"><span>Hostname</span><strong>{{URL}}</strong></div>
+            <div class="info-row"><span>AP IP</span><strong>{{IP}}</strong></div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">History</div>
+            <pre id="history-box" class="history-box">{{HISTORY}}</pre>
+            <div class="row">
+                <button type="button" class="btn-out" id="btn-hist-refresh">Refresh</button>
+                <button type="button" class="btn-danger" id="btn-hist-clear">Clear</button>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">Power</div>
+            <button type="button" class="btn-danger btn-full" id="btn-reboot" style="margin-top:0;">Reboot Pico</button>
+        </div>
+    </div>
+</div>
+
+<!-- Share Modal -->
+<div id="share-modal" class="modal-bg" data-url="{{URL}}" data-ip="http://{{IP}}" data-wifi="{{WIFI_QR}}" data-ssid="{{SSID}}">
+    <div class="modal">
+        <h3>Connect to {{NAME}}</h3>
+        <div class="grid-3" style="margin-bottom: 12px;">
+            <button type="button" class="btn-primary btn-sm" id="qr-tab-wifi">Wi-Fi</button>
+            <button type="button" class="btn-out btn-sm" id="qr-tab-host">Hostname</button>
+            <button type="button" class="btn-out btn-sm" id="qr-tab-ip">IP</button>
+        </div>
+        <div id="qr-box"></div>
+        <p id="qr-label"></p>
+        <button type="button" class="btn-primary btn-full" id="btn-share-close">Close</button>
+    </div>
+</div>
+
+<!-- Info Modal -->
+<div id="info-modal" class="modal-bg">
+    <div class="modal modal-wide">
+        <h3 id="info-title">Command Info</h3>
+        <pre id="info-code" class="code-box"></pre>
+        <button type="button" class="btn-primary btn-full" id="btn-info-close">Close</button>
+    </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="/crypto.js"></script>
+<script src="/qr.js"></script>
+<script src="/script.js"></script>
+</body>
+</html>

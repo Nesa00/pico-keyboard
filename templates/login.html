@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>{{NAME}} — Login</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="card">
+    <div class="brand" style="margin-bottom: 12px;">
+        <span class="brand-badge">{{NAME}}</span>
+        <span class="brand-title">Remote</span>
+    </div>
+    <p class="sub">Enter your PIN to continue</p>
+    {{ERROR}}
+    <form id="login-form" method="POST" action="/login" autocomplete="off">
+        <input id="pin-input" type="password" inputmode="numeric" placeholder="PIN" required autofocus>
+        <input type="hidden" name="nonce" id="nonce" value="{{NONCE}}">
+        <input type="hidden" name="response" id="response" value="">
+        <button type="submit" class="btn-primary btn-full">Unlock</button>
+    </form>
+</div>
+
+<script src="/crypto.js"></script>
+<script>
+const SALT = "{{SALT}}";
+document.getElementById("login-form").addEventListener("submit", function() {
+    const pinEl = document.getElementById("pin-input");
+    const nonce = document.getElementById("nonce").value;
+    const pinHash = sha256(SALT + pinEl.value);
+    sessionStorage.setItem("pcd_k", pinHash);
+    document.getElementById("response").value = sha256(nonce + pinHash);
+    pinEl.value = "";
+});
+</script>
+</body>
+</html>
