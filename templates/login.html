@@ -13,10 +13,10 @@
         <span class="brand-badge">{{NAME}}</span>
         <span class="brand-title">Remote</span>
     </div>
-    <p class="sub">Enter your PIN to continue</p>
+    <p class="sub">Enter your login password to continue</p>
     {{ERROR}}
     <form id="login-form" method="POST" action="/login" autocomplete="off">
-        <input id="pin-input" type="password" inputmode="numeric" placeholder="PIN" required autofocus>
+        <input id="pin-input" type="password" maxlength="256" placeholder="Password" required autofocus>
         <input type="hidden" name="nonce" id="nonce" value="{{NONCE}}">
         <input type="hidden" name="response" id="response" value="">
         <button type="submit" class="btn-primary btn-full">Unlock</button>

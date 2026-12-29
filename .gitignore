@@ -1,3 +1,4 @@
 lib/
 boot_out.txt
-.env
+.env*
+!.env.example

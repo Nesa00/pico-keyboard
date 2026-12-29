@@ -13,6 +13,7 @@ layout = KeyboardLayoutUS(keyboard)
 cc = ConsumerControl(usb_hid.devices)
 
 CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+TYPE_CHUNK = 20
 _poll_cb = None
 
 
@@ -55,9 +56,22 @@ MEDIA_KEYS = {
     "PREV": ConsumerControlCode.SCAN_PREVIOUS_TRACK,
     "PLAY_PAUSE": ConsumerControlCode.PLAY_PAUSE,
     "NEXT": ConsumerControlCode.SCAN_NEXT_TRACK,
-    "CH_UP": Keycode.PAGE_UP,
-    "CH_DOWN": Keycode.PAGE_DOWN,
+    "CH_UP": 0x009C,
+    "CH_DOWN": 0x009D,
 }
+
+
+def check_stop():
+    if _poll_cb and _poll_cb():
+        raise StopMacro()
+
+
+def write_text(text):
+    for i in range(0, len(text), TYPE_CHUNK):
+        # Only between chunks: a route may type one chunk, and must not poll the server
+        if i:
+            check_stop()
+        layout.write(text[i : i + TYPE_CHUNK])
 
 
 def run_in_cmd(command_str="", admin=False):
@@ -74,7 +88,8 @@ def run_in_cmd(command_str="", admin=False):
         keyboard.send(Keycode.ENTER)
     macro_sleep(1)
     if command_str:
-        layout.write(command_str)
+        write_text(command_str)
+        check_stop()  # last chance before Enter runs the command
         keyboard.send(Keycode.ENTER)
 
 
@@ -139,6 +154,7 @@ cmd_list = {
         "Update Apps": {
             "desc": "Upgrade all installed apps (winget)",
             "cmd": cmd_upgrade_apps,
+            "admin": True,  # the page asks before running it
         },
         "Clean TMP": {
             "desc": "Clean user temporary files",
@@ -159,6 +175,7 @@ cmd_list = {
         "Admin CMD": {
             "desc": "Open Command Prompt as Admin",
             "cmd": cmd_admin,
+            "admin": True,
         },
     },
     "Linux": {
@@ -201,13 +218,32 @@ def execute_command(command_id):
 def type_text(text, press_enter=False):
     try:
         safe_text = "".join(c for c in text if 32 <= ord(c) <= 126 or c == "\n")
-        if safe_text:
-            layout.write(safe_text)
+        write_text(safe_text)
         if press_enter:
+            check_stop()  # only here: routes never ask for Enter, so they never poll
             keyboard.send(Keycode.ENTER)
         return True
+    except StopMacro:
+        release_all_keys()
+        return False
     except Exception as error:
         print("Type failed:", error)
+        return False
+
+
+def erase_text(count):
+    try:
+        for i in range(count):
+            # Same rule as write_text(): no poll within the first chunk
+            if i and i % TYPE_CHUNK == 0:
+                check_stop()
+            keyboard.send(Keycode.BACKSPACE)
+        return True
+    except StopMacro:
+        release_all_keys()
+        return False
+    except Exception as error:
+        print("Erase failed:", error)
         return False
 
 

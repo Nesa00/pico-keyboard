@@ -55,6 +55,7 @@ from macros import (
     execute_command,
     set_poll_callback,
     type_text,
+    erase_text,
     send_special_key,
     send_media_key,
     press_key,
@@ -62,6 +63,7 @@ from macros import (
     release_all_keys,
     SPECIAL_KEYS,
     MEDIA_KEYS,
+    TYPE_CHUNK,
 )
 
 # ==========================================
@@ -85,17 +87,34 @@ def load_env(path="/.env"):
 ENV = load_env()
 AP_HOSTNAME = ENV.get("AP_HOSTNAME", "pico")
 AP_SSID = ENV.get("AP_SSID", f"{AP_HOSTNAME}-remote")
-AP_PASSWORD = ENV.get("AP_PASSWORD", "12345678")
+AP_PASSWORD = ENV.get("AP_PASSWORD", "")
 AP_TLD = ENV.get("AP_TLD", "lan").lstrip(".")
 HOSTNAME = f"{AP_HOSTNAME}.{AP_TLD}" if AP_TLD else AP_HOSTNAME
 AP_IP = ENV.get("AP_IP", "192.168.0.1")
 AP_MASK = ENV.get("AP_MASK", "255.255.255.0")
 PIN_SALT = ENV.get("PIN_SALT", "")
 PIN_HASH = ENV.get("PIN_HASH", "")
+MIN_WIFI_PASSWORD = 12
+
+
+def config_error():
+    if len(AP_PASSWORD) < MIN_WIFI_PASSWORD:
+        return f"AP_PASSWORD is missing or shorter than {MIN_WIFI_PASSWORD} characters"
+    if not PIN_HASH:
+        return "PIN_HASH is missing, run scripts/pin-gen.py"
+    return None
+
+
+# The Wi-Fi password is the main protection, so never start with an unsafe one
+while config_error():
+    print("WI-FI NOT STARTED:", config_error(), "(fix .env and upload again)")
+    time.sleep(5)
 
 NVM_HIST_OFFSET = 0
 NVM_HIST_MAGIC = b"HS"
 NVM_HIST_MAX = 1024
+NVM_USB_OFFSET = 1050
+NVM_USB_MAGIC = b"UB"
 
 attempts = read_failed_attempts()
 locked = False
@@ -104,6 +123,7 @@ pending_nonces = []
 running = False
 pending_action = None
 reboot_pending = None
+stop_requested = False
 
 # ==========================================
 # NVM HISTORY
@@ -129,7 +149,19 @@ def append_history(entry):
 
 
 def clear_history():
-    microcontroller.nvm[NVM_HIST_OFFSET : NVM_HIST_OFFSET + 4] = b"\x00\x00\x00\x00"
+    # Erase the text too, not just the header: old entries may contain passwords
+    size = 4 + NVM_HIST_MAX
+    microcontroller.nvm[NVM_HIST_OFFSET : NVM_HIST_OFFSET + size] = bytes(size)
+
+
+def usb_enabled():
+    if bytes(microcontroller.nvm[NVM_USB_OFFSET : NVM_USB_OFFSET + 2]) != NVM_USB_MAGIC:
+        return False
+    return microcontroller.nvm[NVM_USB_OFFSET + 2] == 1
+
+
+def set_usb_enabled(flag):
+    microcontroller.nvm[NVM_USB_OFFSET : NVM_USB_OFFSET + 3] = NVM_USB_MAGIC + bytes([1 if flag else 0])
 
 
 # ==========================================
@@ -275,12 +307,13 @@ def render_commands_html():
         for cid, info in cmds.items():
             cid_e = escape_html(cid)
             desc_e = escape_html(info.get("desc", cid))
+            admin = ' data-admin="1"' if info.get("admin") else ""
             items.append(
                 f'<div class="cmd-item">'
                 f'<div class="cmd-info"><strong>{cid_e}</strong><span>{desc_e}</span></div>'
                 f'<div class="cmd-btns">'
                 f'<button type="button" class="btn-out btn-info" data-id="{cid_e}">Info</button>'
-                f'<button type="button" class="btn-run" data-id="{cid_e}">Run</button>'
+                f'<button type="button" class="btn-run" data-id="{cid_e}"{admin}>Run</button>'
                 f'</div></div>'
             )
         panels.append(
@@ -325,7 +358,7 @@ def reply(request, body, status_code=200, status_text="OK", content_type="text/h
         body,
         status=(status_code, status_text),
         content_type=content_type,
-        headers={"Connection": "close"},
+        headers={"Connection": "close", "Cache-Control": "no-store"},
     )
 
 
@@ -363,6 +396,8 @@ def make_control_streamer(skey):
                         line = line.replace("{{WIFI_QR}}", wifi_qr)
                     if "{{SSID}}" in line:
                         line = line.replace("{{SSID}}", ssid_e)
+                    if "{{USB}}" in line:
+                        line = line.replace("{{USB}}", "on" if usb_enabled() else "off")
                 yield line
     return stream_control_page
 
@@ -430,7 +465,8 @@ def home(request: Request):
             request,
             make_control_streamer(sess["skey"]),
             content_type="text/html",
-            headers={"Connection": "close"},
+            # The page holds the Wi-Fi password and session key: the browser must not keep it
+            headers={"Connection": "close", "Cache-Control": "no-store"},
         )
     return reply(request, render_login())
 
@@ -462,7 +498,13 @@ def login(request: Request):
         return reply(request, render_locked(), 401, "Unauthorized")
 
     form = request.form_data or {}
-    if check_pin_nonce(form.get("nonce", ""), form.get("response", "")):
+    nonce = form.get("nonce", "")
+    if nonce not in pending_nonces:
+        # Old page, double submit or another website: the PIN is not checked, so nothing to count
+        err_html = '<div class="alert">This login page was too old. Enter your password again.</div>'
+        return reply(request, render_login(err_html), 401, "Unauthorized")
+
+    if check_pin_nonce(nonce, form.get("response", "")):
         attempts = 0
         write_failed_attempts(0)
         token = "".join("{:02x}".format(b) for b in os.urandom(16))
@@ -478,7 +520,7 @@ def login(request: Request):
         lock_system()
         return reply(request, render_locked(), 401, "Unauthorized")
 
-    err_html = f'<div class="alert">Incorrect PIN. {MAX_ATTEMPTS - attempts} attempt(s) left.</div>'
+    err_html = f'<div class="alert">Incorrect password. {MAX_ATTEMPTS - attempts} attempt(s) left.</div>'
     return reply(request, render_login(err_html), 401, "Unauthorized")
 
 
@@ -566,6 +608,8 @@ def key_state(request: Request):
     action = form.get("action", "")
     key = form.get("key", "")
     if action == "down" and key in SPECIAL_KEYS:
+        # A held key would change text that is being typed; releasing is always allowed
+        if running or pending_action is not None: return reply(request, "Busy", 409, "Conflict", "text/plain")
         press_key(key)
     elif action == "up" and key in SPECIAL_KEYS:
         release_key(key)
@@ -576,6 +620,7 @@ def key_state(request: Request):
 
 @server.route("/live", POST)
 def live_input(request: Request):
+    global pending_action
     if locked or not get_session(request): return deny(request)
     if running or pending_action is not None: return reply(request, "Busy", 409, "Conflict", "text/plain")
     form = get_form(request)
@@ -590,15 +635,45 @@ def live_input(request: Request):
     special = form.get("special", "")
     if special:
         if special not in SPECIAL_KEYS: return reply(request, "Unknown key", 400, "Bad Request", "text/plain")
-        send_special_key(special)
+        if special == "BACKSPACE":
+            try:
+                count = int(form.get("count", "1"))
+            except ValueError:
+                count = 0
+            if count < 1: return reply(request, "Bad count", 400, "Bad Request", "text/plain")
+            if count > TYPE_CHUNK:
+                pending_action = ("erase", count)
+                return reply(request, "Deleting...", 200, "OK", "text/plain")
+            erase_text(count)
+        else:
+            send_special_key(special)
         return reply(request, "OK", 200, "OK", "text/plain")
 
     text = form.get("text", "")
     if text:
-        type_text(text[:20], False)
+        # Long pastes go through the main loop so the server and Kill keep working
+        if len(text) > TYPE_CHUNK:
+            pending_action = ("text", text, False)
+            return reply(request, "Typing...", 200, "OK", "text/plain")
+        type_text(text, False)
         return reply(request, "OK", 200, "OK", "text/plain")
 
     return reply(request, "Empty", 400, "Bad Request", "text/plain")
+
+
+@server.route("/stop", POST)
+def stop_action(request: Request):
+    global stop_requested, pending_action
+    if locked or not get_session(request): return deny(request)
+    if get_form(request) is None: return reply(request, "Invalid payload", 400, "Bad Request", "text/plain")
+    release_all_keys()
+    if running:
+        stop_requested = True
+        return reply(request, "Stopping...", 200, "OK", "text/plain")
+    if pending_action is not None:
+        pending_action = None
+        return reply(request, "Stopped", 200, "OK", "text/plain")
+    return reply(request, "Nothing is running", 200, "OK", "text/plain")
 
 
 @server.route("/reboot", POST)
@@ -613,6 +688,17 @@ def reboot_device(request: Request):
     return reply(request, msg, 200, "OK", "text/plain")
 
 
+@server.route("/usb", POST)
+def set_usb(request: Request):
+    global reboot_pending
+    if locked or not get_session(request): return deny(request)
+    form = get_form(request)
+    if form is None: return reply(request, "Invalid payload", 400, "Bad Request", "text/plain")
+    set_usb_enabled(form.get("state", "") == "on")
+    reboot_pending = "normal"
+    return reply(request, "Rebooting to apply USB change...", 200, "OK", "text/plain")
+
+
 # ==========================================
 # MAIN LOOP
 # ==========================================
@@ -621,7 +707,8 @@ def macro_poll():
         server.poll()
     except Exception:
         pass
-    return reboot_pending is not None
+    # Also stop when locked: the lock ends all sessions, so Kill would be refused
+    return locked or stop_requested or reboot_pending is not None
 
 set_poll_callback(macro_poll)
 
@@ -652,18 +739,22 @@ while True:
         pending_action = None
         try:
             if act[0] == "cmd":
-                execute_command(act[1])
-                append_history(f"CMD: {act[1]}")
+                done = execute_command(act[1])
+                append_history(f"CMD: {act[1]}" + ("" if done else " (not finished)"))
             elif act[0] == "special":
                 send_special_key(act[1])
                 append_history(f"KEY: {act[1]}")
             elif act[0] == "text":
-                type_text(act[1], act[2])
-                append_history(f"TXT: {act[1][:24]}")
+                done = type_text(act[1], act[2])
+                append_history(f"TXT: {len(act[1])} chars" + ("" if done else " (not finished)"))
+            elif act[0] == "erase":
+                done = erase_text(act[1])
+                append_history(f"DEL: {act[1]} chars" + ("" if done else " (not finished)"))
         except Exception as e:
             print("Action error:", repr(e))
         finally:
             running = False
+            stop_requested = False
 
     if gc.mem_free() < 45000:
         gc.collect()

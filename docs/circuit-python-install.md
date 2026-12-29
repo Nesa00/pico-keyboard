@@ -28,4 +28,4 @@ This guide covers flashing CircuitPython onto a Raspberry Pi Pico W and installi
 
 ## 4. Next Steps
 
-Once `CIRCUITPY` is ready with both libraries in `/lib/`, follow the **Setup** section in `README.md` to copy the project files, configure `.env`, and set your PIN.
+Once `CIRCUITPY` is ready with both libraries in `/lib/`, follow the **Setup** section in `README.md` to copy the project files, configure `.env`, and set your login password.

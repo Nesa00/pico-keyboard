@@ -1,9 +1,12 @@
+import getpass
 import hashlib
 import os
 import secrets
 import sys
 
 ENV_PATH = ".env"
+MIN_LENGTH = 6
+MAX_LENGTH = 256  # same as maxlength in templates/login.html
 
 
 def update_env_file(filepath, updates):
@@ -39,13 +42,24 @@ def update_env_file(filepath, updates):
 
 def main():
     if len(sys.argv) > 1:
-        pin = sys.argv[1].strip()
-    else:
-        pin = input("Enter new 6-digit PIN: ").strip()
+        # PowerShell may save typed commands, and a password with spaces would be cut off
+        sys.exit("Error: do not put the password in the command. Run: py scripts/pin-gen.py")
 
-    if not (pin.isdigit() and len(pin) == 6):
-        print("Error: PIN must be exactly 6 digits.")
-        sys.exit(1)
+    print(f"Choose a login password: {MIN_LENGTH} to {MAX_LENGTH} letters, digits, spaces or symbols.")
+    print("What you type stays hidden.")
+    pin = getpass.getpass("New password: ")
+
+    if not MIN_LENGTH <= len(pin) <= MAX_LENGTH:
+        sys.exit(f"Error: use {MIN_LENGTH} to {MAX_LENGTH} characters. You typed {len(pin)}.")
+    # Phones and PCs can encode other letters differently, and then the login would fail
+    if not all(32 <= ord(c) <= 126 for c in pin):
+        sys.exit("Error: use only English letters, digits, spaces and common symbols.")
+    if pin != pin.strip():
+        sys.exit("Error: do not start or end with a space.")
+    if getpass.getpass("Type it again: ") != pin:
+        sys.exit("Error: the two passwords are different. Nothing was changed.")
+    if len(pin) < 16:
+        print("Tip: 16 or more characters is much safer, for example 5 random words.")
 
     salt = secrets.token_hex(16)
     pin_hash = hashlib.sha256((salt + pin).encode("utf-8")).hexdigest()

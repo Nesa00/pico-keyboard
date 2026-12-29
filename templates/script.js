@@ -8,19 +8,28 @@ function showToast(msg) {
 }
 
 const statusPill = document.getElementById("status-pill");
-const hidButtons = document.querySelectorAll(".btn-run, #tab-tv button, #tab-keys button");
+// Shift stays enabled: disabling it mid-hold could lose the release and leave Shift stuck
+const hidButtons = document.querySelectorAll(".btn-run, #live-search, #tab-tv button, #tab-kbd button:not(#btn-shift)");
 
 function setStatus(state) {
     const isBusy = state === "busy";
     statusPill.textContent = state;
     statusPill.classList.toggle("busy", isBusy);
     hidButtons.forEach(btn => { btn.disabled = isBusy; });
+    if (!isBusy) syncLive();
 }
 
 // Derive per-session AES-128 key from SKEY + pinHash in sessionStorage
 const SKEY = document.getElementById("app-root").dataset.sk || "";
 const PIN_HASH = sessionStorage.getItem("pcd_k") || "";
 const AES_KEY = (SKEY && PIN_HASH) ? hexToBytes(sha256(SKEY + PIN_HASH).slice(0, 32)) : null;
+
+// Gives up after 10 s, so a request that hangs cannot block the page
+function fetchTimeout(url, options = {}) {
+    const ctl = new AbortController();
+    setTimeout(() => ctl.abort(), 10000);
+    return fetch(url, { ...options, signal: ctl.signal });
+}
 
 function postForm(url, data) {
     if (!AES_KEY) {
@@ -33,7 +42,7 @@ function postForm(url, data) {
     const iv = randomBytes(16);
     const ct = aes128Ctr(AES_KEY, iv, new TextEncoder().encode(plain));
     const body = "enc=" + bytesToHex(iv) + ":" + bytesToHex(ct);
-    return fetch(url, {
+    return fetchTimeout(url, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body
@@ -52,33 +61,130 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
 
 // TV Remote Live Input
 function sendLive(field, val) {
-    postForm("/live", { [field]: val });
+    // OK works like Enter in the text box: sent after the text, then the box is cleared
+    if (val === "ENTER" && (liveInFlight || liveSearch.value)) {
+        enterLive();
+        return;
+    }
+    // Arrows, Back and Home can move to another field or screen
+    if (field === "special" || val === "HOME") resetLive();
+    postForm("/live", { [field]: val })
+        .then(msg => {
+            if (msg === "Busy") {
+                setStatus("busy");
+                showToast("Pico is busy, last input not sent");
+            }
+        })
+        .catch(() => showToast("Request failed"));
 }
 
 const liveSearch = document.getElementById("live-search");
-let lastLiveVal = "";
-liveSearch.addEventListener("input", () => {
-    const cur = liveSearch.value;
-    if (cur.length > lastLiveVal.length) {
-        sendLive("text", cur.slice(lastLiveVal.length));
-    } else if (cur.length < lastLiveVal.length) {
-        const diff = lastLiveVal.length - cur.length;
-        for (let i = 0; i < diff; i++) sendLive("special", "BACKSPACE");
+let liveSent = "";         // what the Pico has typed so far
+let liveInFlight = false;
+let liveEnter = false;     // Enter was pressed, send it once the text is in sync
+let liveGen = 0;           // changes on reset, so replies to older requests are ignored
+let liveJob = false;       // this box started the job the Pico is busy with
+let liveStopLate = false;  // Stop was pressed while a request was still on its way
+
+// Also called before any other action, so unsent text never lands in another window
+function resetLive() {
+    liveSearch.value = "";
+    liveSearch.readOnly = false;
+    liveSent = "";
+    liveEnter = false;
+    liveJob = false;
+    liveGen++;
+}
+
+function enterLive() {
+    liveEnter = true;
+    liveSearch.readOnly = true;  // until Enter is sent, so no new text slips in before it
+    syncLive();
+}
+
+// Sends the difference between the box and liveSent, one request at a time.
+// More at once would queue up in the browser and hold back Stop and Kill.
+function syncLive() {
+    if (liveInFlight || liveSearch.disabled) return;
+    // The Pico skips other characters, so they must not count when deleting
+    const cur = liveSearch.value.replace(/[^\x20-\x7e]/g, "");
+    let data, next;
+    if (cur !== liveSent) {
+        let keep = 0;
+        while (keep < cur.length && cur[keep] === liveSent[keep]) keep++;
+        if (keep < liveSent.length) {
+            data = { special: "BACKSPACE", count: liveSent.length - keep };
+            next = liveSent.slice(0, keep);
+        } else {
+            data = { text: cur.slice(keep) };
+            next = cur;
+        }
+    } else if (liveEnter) {
+        data = { special: "ENTER" };
+    } else {
+        liveJob = false;
+        return;
     }
-    lastLiveVal = cur;
-});
+
+    const gen = liveGen;
+    liveInFlight = true;
+    postForm("/live", data).then(msg => {
+        const queued = msg === "Typing..." || msg === "Deleting...";
+        const stopIt = liveStopLate && queued;
+        liveInFlight = false;
+        liveStopLate = false;
+        if (stopIt) postForm("/stop", {}).catch(() => {});
+        if (gen === liveGen) {
+            if (msg === "Busy") {
+                setStatus("busy");
+                if (liveJob) {
+                    liveJob = false;  // our own job is still ending: try once more when idle
+                } else {
+                    showToast("Pico is busy, text not sent");
+                    resetLive();
+                }
+                return;
+            }
+            if (msg !== "OK" && !queued) {
+                showToast(msg);
+                resetLive();
+                return;
+            }
+            if (next === undefined) resetLive();
+            else liveSent = next;
+            liveJob = queued;
+            if (queued) {
+                setStatus("busy");
+            } else if (liveSearch.disabled && (liveEnter || liveSearch.value !== liveSent)) {
+                // Another device's job started meanwhile: do not send the rest after it
+                showToast("Pico is busy, text not sent");
+                resetLive();
+            }
+        }
+        syncLive();
+    }).catch(() => {
+        // The Pico may have queued the text even though the reply was lost
+        if (liveStopLate) postForm("/stop", {}).catch(() => {});
+        liveInFlight = false;
+        liveStopLate = false;
+        showToast("Request failed, text box cleared");
+        resetLive();
+    });
+}
+
+liveSearch.addEventListener("input", syncLive);
 liveSearch.addEventListener("keydown", e => {
     if (e.key === "Enter") {
         e.preventDefault();
-        sendLive("special", "ENTER");
-        liveSearch.value = "";
-        lastLiveVal = "";
+        enterLive();
     }
 });
 
 // Commands & Info Modal
 document.querySelectorAll(".btn-run").forEach(btn => {
     btn.addEventListener("click", () => {
+        if (btn.dataset.admin && !confirm(`Run "${btn.dataset.id}" as administrator? The Pico accepts the Windows admin prompt for you.`)) return;
+        resetLive();
         setStatus("busy");
         postForm("/run", { id: btn.dataset.id })
             .then(showToast)
@@ -116,6 +222,7 @@ document.getElementById("btn-type-send").addEventListener("click", () => {
     const box = document.getElementById("type-box");
     const enter = document.getElementById("type-enter").checked ? "1" : "0";
     if (!box.value) return;
+    resetLive();
     setStatus("busy");
     postForm("/type", { text: box.value, enter })
         .then(msg => {
@@ -129,6 +236,7 @@ document.getElementById("btn-type-send").addEventListener("click", () => {
 });
 
 function sendTypeKey(k) {
+    resetLive();
     postForm("/type", { special: k }).then(showToast);
 }
 
@@ -139,10 +247,14 @@ const shiftDown = () => {
 };
 const shiftUp = () => {
     shiftBtn.classList.remove("btn-primary");
-    postForm("/key", { action: "up", key: "LSHIFT" });
+    postForm("/key", { action: "up", key: "LSHIFT" })
+        .catch(() => showToast("Shift may be stuck, press Stop"));
 };
-shiftBtn.addEventListener("mousedown", shiftDown);
-shiftBtn.addEventListener("mouseup", shiftUp);
+shiftBtn.addEventListener("mousedown", () => {
+    shiftDown();
+    // On window, so Shift is released even if the mouse left the button
+    window.addEventListener("mouseup", shiftUp, { once: true });
+});
 shiftBtn.addEventListener("touchstart", e => { e.preventDefault(); shiftDown(); });
 shiftBtn.addEventListener("touchend", e => { e.preventDefault(); shiftUp(); });
 shiftBtn.addEventListener("touchcancel", shiftUp);
@@ -174,7 +286,29 @@ document.getElementById("btn-safemode").addEventListener("click", () => {
     }
 });
 
+const usbToggle = document.getElementById("usb-toggle");
+usbToggle.checked = document.getElementById("usb-state").textContent.trim() === "on";
+usbToggle.addEventListener("change", () => {
+    const state = usbToggle.checked ? "on" : "off";
+    const msg = state === "on"
+        ? "Enable the USB drive? The drive and .env become visible to the connected PC, and the Pico reboots."
+        : "Disable the USB drive? The drive is hidden from the PC, and the Pico reboots.";
+    if (!confirm(msg)) { usbToggle.checked = !usbToggle.checked; return; }
+    postForm("/usb", { state }).then(showToast).catch(() => { showToast("Request failed"); usbToggle.checked = !usbToggle.checked; });
+});
+
+// Stop ends the current job only; the status poll sets the page back to idle
+document.getElementById("btn-stop").addEventListener("click", () => {
+    // At once and always: text or Enter still waiting here must not be sent after Stop
+    liveStopLate = liveInFlight;
+    resetLive();
+    postForm("/stop", {})
+        .then(showToast)
+        .catch(() => showToast("Request failed"));
+});
+
 document.getElementById("btn-kill").addEventListener("click", () => {
+    resetLive();
     setStatus("busy");
     showToast("Killing & rebooting...");
     postForm("/reboot", {}).catch(() => {});
@@ -288,9 +422,16 @@ applyAccent(
 );
 
 // Status Poll
+let statusPending = false;
 setInterval(() => {
-    fetch("/status").then(r => r.ok ? r.text() : "").then(s => {
+    if (statusPending) return;
+    statusPending = true;
+    fetchTimeout("/status").then(r => {
+        // Session is gone (e.g. after a reboot): reload to show the login page
+        if (r.status === 401) location.reload();
+        return r.ok ? r.text() : "";
+    }).then(s => {
         const clean = s.trim().toLowerCase();
         if (clean) setStatus(clean);
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => { statusPending = false; });
 }, 2500);

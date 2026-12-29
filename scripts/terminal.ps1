@@ -54,6 +54,9 @@ catch {
     exit 1
 }
 
+# Stays 1 unless the action succeeds or the user quits, so the .bat files can tell
+$exitCode = 1
+
 # Automated Safe Mode or Reboot
 if ($Action -ne "console") {
     try {
@@ -74,12 +77,16 @@ if ($Action -ne "console") {
 
         Start-Sleep -Milliseconds 300
         Write-Host "Done." -ForegroundColor Green
+        $exitCode = 0
+    }
+    catch {
+        Write-Host "Failed to send the command: $($_.Exception.Message)" -ForegroundColor Red
     }
     finally {
         if ($port.IsOpen) { $port.Close() }
         $port.Dispose()
     }
-    exit 0
+    exit $exitCode
 }
 
 Write-Host "Connected to $PortName (Ctrl+C = REPL interrupt, Ctrl+D = soft reboot, Ctrl+Q = exit)" -ForegroundColor Green
@@ -102,6 +109,7 @@ try {
 
             if (($key.Modifiers -band [ConsoleModifiers]::Control) -and $key.Key -eq "Q") {
                 Write-Host "`nDisconnected." -ForegroundColor Yellow
+                $exitCode = 0
                 break
             }
 
@@ -130,3 +138,4 @@ finally {
     if ($port.IsOpen) { $port.Close() }
     $port.Dispose()
 }
+exit $exitCode
